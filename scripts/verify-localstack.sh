@@ -22,14 +22,17 @@ if [[ "$vpc" == vpc-* ]]; then report "VPC tagged Environment=$ENV: $vpc" 0; els
 private=$(aws_ls ec2 describe-subnets --filters "Name=vpc-id,Values=$vpc" "Name=tag:Tier,Values=private" --query 'length(Subnets)')
 equals "Private subnets" "2" "$private"
 
-# Flow logs are switched off on LocalStack (it rejects the aggregation interval);
-# the module's unit tests cover them instead.
+# Flow logs and EC2 instances are switched off on LocalStack (see environments/*/main.tf);
+# the modules' unit tests cover them instead.
 
-instances=$(aws_ls ec2 describe-instances --filters "Name=vpc-id,Values=$vpc" "Name=instance-state-name,Values=pending,running" --query 'length(Reservations[].Instances[])')
-equals "Web server instances" "1" "$instances"
-
-imds=$(aws_ls ec2 describe-instances --filters "Name=vpc-id,Values=$vpc" --query 'Reservations[0].Instances[0].MetadataOptions.HttpTokens')
-equals "IMDSv2 enforced (HttpTokens)" "required" "$imds"
+# shellcheck disable=SC2016  # backticks are JMESPath literals, not shell
+sg_ingress=$(aws_ls ec2 describe-security-groups --filters "Name=vpc-id,Values=$vpc" "Name=tag:Name,Values=awslab-$ENV-web" \
+  --query 'SecurityGroups[0].IpPermissions[?FromPort==`80`].IpRanges[0].CidrIp | [0]')
+if [[ "$sg_ingress" == "0.0.0.0/0" || -z "$sg_ingress" || "$sg_ingress" == "None" ]]; then
+  report "Web security group allows HTTP only from inside the VPC (got: ${sg_ingress:-none})" 1
+else
+  report "Web security group allows HTTP only from $sg_ingress" 0
+fi
 
 bucket=$(aws_ls s3api list-buckets --query "Buckets[?contains(Name, 'awslab-$ENV-artifacts')].Name | [0]")
 if [[ -n "$bucket" && "$bucket" != "None" ]]; then report "Artifacts bucket: $bucket" 0; else report "Artifacts bucket not found" 1; fi
