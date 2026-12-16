@@ -24,8 +24,8 @@ variable "instance_count" {
   default     = 1
 
   validation {
-    condition     = var.instance_count >= 1 && var.instance_count <= 10
-    error_message = "instance_count must be between 1 and 10."
+    condition     = var.instance_count >= 0 && var.instance_count <= 10
+    error_message = "instance_count must be between 0 and 10."
   }
 }
 
