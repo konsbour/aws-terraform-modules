@@ -13,8 +13,8 @@ modules/
   web_server/    EC2 instances: IMDSv2 only, encrypted gp3 root volume, no public IP, SSM instead of SSH,
                  security group that only allows HTTP(S) from given CIDRs
 environments/
-  dev/           1 instance, 2 AZs, 10.10.0.0/16  -> terraform.tfvars
-  prod/          3 instances, 3 AZs, 10.20.0.0/16 -> terraform.tfvars
+  dev/           1 instance, 2 AZs, 10.10.0.0/16  -> defaults in variables.tf
+  prod/          3 instances, 3 AZs, 10.20.0.0/16 -> defaults in variables.tf
 scripts/
   verify-localstack.sh   checks the applied resources with the AWS CLI
 ```
@@ -35,7 +35,7 @@ flowchart TB
     S --> B
 ```
 
-The environments use the **same modules with different inputs**; only `terraform.tfvars` changes between dev and prod. Each environment has its **own state**, so a change in dev can never touch prod.
+The environments use the **same modules with different inputs**; only the defaults in `variables.tf` change between dev and prod (kept in code, since they hold no secrets). Each environment has its **own state**, so a change in dev can never touch prod.
 
 ## Run it
 
