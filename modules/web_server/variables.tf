@@ -58,6 +58,12 @@ variable "allowed_http_cidrs" {
   }
 }
 
+variable "detailed_monitoring" {
+  description = "1-minute CloudWatch metrics for the instances (costs extra on real AWS)"
+  type        = bool
+  default     = true
+}
+
 variable "tags" {
   description = "Extra tags for every resource"
   type        = map(string)
