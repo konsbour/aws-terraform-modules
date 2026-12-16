@@ -1,0 +1,88 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  static:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_wrapper: false
+      - name: terraform fmt
+        run: terraform fmt -check -recursive -diff
+      - name: validate every module and environment
+        run: |
+          for dir in modules/* environments/*; do
+            echo "::group::$dir"
+            terraform -chdir="$dir" init -backend=false -input=false
+            terraform -chdir="$dir" validate
+            echo "::endgroup::"
+          done
+      - name: terraform test (unit tests with mocked AWS provider)
+        run: |
+          for dir in modules/*; do
+            echo "::group::$dir"
+            terraform -chdir="$dir" test
+            echo "::endgroup::"
+          done
+      - name: tflint
+        run: docker run --rm -v "$PWD:/data" ghcr.io/terraform-linters/tflint:latest --recursive
+      - name: trivy (fail on HIGH / CRITICAL misconfigurations)
+        run: docker run --rm -v "$PWD:/src" aquasec/trivy:latest config --severity HIGH,CRITICAL --exit-code 1 /src
+      - name: shellcheck
+        run: shellcheck scripts/*.sh
+
+  localstack:
+    # Real apply of environments/dev against LocalStack (an AWS emulator), checks, no-drift plan, destroy.
+    # Pinned to the last community image that runs without a LocalStack account.
+    needs: static
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: environments/dev
+    env:
+      AWS_ACCESS_KEY_ID: test
+      AWS_SECRET_ACCESS_KEY: test
+      AWS_DEFAULT_REGION: us-east-1
+    steps:
+      - uses: actions/checkout@v5
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_wrapper: false
+      - name: Start LocalStack
+        working-directory: .
+        run: |
+          docker run -d --name localstack -p 4566:4566 localstack/localstack:4.12
+          for i in $(seq 1 60); do
+            if curl -s http://localhost:4566/_localstack/health | grep -qE '"ec2": ?"(available|running)"'; then echo ready; exit 0; fi
+            sleep 3
+          done
+          docker logs localstack | tail -50; exit 1
+      - name: Pick an AMI that LocalStack knows
+        run: |
+          AMI=$(aws --endpoint-url http://localhost:4566 ec2 describe-images --owners amazon \
+                --query 'Images[0].ImageId' --output text)
+          echo "Using $AMI"
+          echo "TF_VAR_ami_id=$AMI" >> "$GITHUB_ENV"
+      - run: terraform init -input=false
+      - name: terraform apply (LocalStack)
+        run: terraform apply -auto-approve -input=false -var use_localstack=true
+      - name: Check the resources with the AWS CLI
+        working-directory: .
+        run: bash scripts/verify-localstack.sh
+      - name: Second plan (drift check, informational on LocalStack)
+        continue-on-error: true
+        run: terraform plan -detailed-exitcode -input=false -var use_localstack=true
+      - name: terraform destroy
+        if: always()
+        run: terraform destroy -auto-approve -input=false -var use_localstack=true
+      - name: LocalStack logs on failure
+        if: failure()
+        working-directory: .
+        run: docker logs localstack | tail -200
