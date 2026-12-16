@@ -9,7 +9,9 @@ module "network" {
   cidr_block = var.vpc_cidr
   azs        = var.azs
 
-  # LocalStack does not support these two AWS features, so they are on only against real AWS
+  # LocalStack (community edition) does not handle flow logs, detailed monitoring or
+  # EC2 instance creation with this provider version, so on LocalStack these are off;
+  # the module unit tests cover them and they are all on against real AWS
   enable_flow_logs = !var.use_localstack
 }
 
@@ -26,7 +28,7 @@ module "web" {
   name           = local.name
   vpc_id         = module.network.vpc_id
   subnet_ids     = module.network.private_subnet_ids
-  instance_count = var.instance_count
+  instance_count = var.use_localstack ? 0 : var.instance_count
   instance_type  = var.instance_type
   ami_id         = var.ami_id
 
