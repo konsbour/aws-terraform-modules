@@ -76,8 +76,8 @@ Trivy runs on every push and fails on HIGH or CRITICAL findings. The two accepte
 | `terraform fmt`, `validate` (every module and environment), `tflint` | Formatting, syntax, lint rules |
 | `terraform test` in each module | Unit tests with `mock_provider "aws"`: subnet CIDR math, hardening settings, round-robin placement, and that bad inputs (open ingress, invalid CIDR, uppercase bucket names, too many instances) are rejected |
 | Trivy | No HIGH / CRITICAL misconfigurations |
-| LocalStack limits | Flow logs and detailed monitoring are turned off when `use_localstack = true`, because LocalStack does not implement them; against real AWS both are on |
-| `localstack` job | Real `terraform apply` of dev against LocalStack, AWS CLI checks of VPC, subnets, IMDSv2, bucket encryption, versioning and public access block, then `destroy` |
+| LocalStack limits | With `use_localstack = true`, flow logs, detailed monitoring and the EC2 instances themselves are turned off, because the free LocalStack edition does not handle them with this provider version (instance creation hangs). The web module still creates its security group, IAM role and instance profile there, and the instance settings (IMDSv2, encrypted disk, no public IP) are checked by the unit tests. Against real AWS everything is on |
+| `localstack` job | Real `terraform apply` of dev against LocalStack, AWS CLI checks of VPC, subnets, web security group, bucket encryption, versioning and public access block, then `destroy` |
 
 LocalStack is pinned to `4.12`, the last community image that starts without a LocalStack account.
 
